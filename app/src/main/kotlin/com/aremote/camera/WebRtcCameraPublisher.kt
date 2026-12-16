@@ -113,12 +113,32 @@ class WebRtcCameraPublisher(
         }
     }
 
+    private var lastHeartbeatAt = System.currentTimeMillis()
+    private var pollCount = 0
+
     private fun pollSignalsSafely() {
         if (closed.get()) return
         try {
+            // Refresh the camera session lease periodically while the foreground
+            // camera service is alive. Missing/ended sessions close the local camera.
+            pollCount += 1
+            if (pollCount % 4 == 0) {
+                val stillActive = api.getInbox().any { it.id == sessionId && it.status == "active" }
+                lastHeartbeatAt = System.currentTimeMillis()
+                if (!stillActive) {
+                    onControllerEndedSession()
+                    stop()
+                    return
+                }
+            }
             api.getSignals(sessionId).forEach(::processSignal)
         } catch (_: Exception) {
-            // A temporary network failure does not start or stop capture by itself.
+            // A temporary network failure is tolerated briefly, but capture fails
+            // closed after 60 seconds without a successful session heartbeat.
+            if (System.currentTimeMillis() - lastHeartbeatAt > MAX_HEARTBEAT_AGE_MS) {
+                onControllerEndedSession()
+                stop()
+            }
         }
     }
 
@@ -253,6 +273,7 @@ class WebRtcCameraPublisher(
     companion object {
         private const val STUN_SERVER = "stun:stun.l.google.com:19302"
         private const val SIGNAL_POLL_INTERVAL_MS = 1_500L
+        private const val MAX_HEARTBEAT_AGE_MS = 60_000L
         private val initLock = Any()
         @Volatile private var isInitialized = false
 
