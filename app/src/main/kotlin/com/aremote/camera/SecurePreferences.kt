@@ -39,11 +39,16 @@ class SecurePreferences(context: Context) {
             )
             String(cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (_: Exception) {
-            // Fail closed if the key is missing or decryption fails.
-            preferences.edit().clear().apply()
+            preferences.edit().remove(KEY_CIPHERTEXT).remove(KEY_IV).remove(KEY_ACTIVE_SESSION).apply()
             null
         }
     }
+
+    fun saveActiveSessionId(sessionId: String?) {
+        preferences.edit().putString(KEY_ACTIVE_SESSION, sessionId).apply()
+    }
+
+    fun readActiveSessionId(): String? = preferences.getString(KEY_ACTIVE_SESSION, null)
 
     fun clearCredentials() {
         preferences.edit().clear().apply()
@@ -74,5 +79,6 @@ class SecurePreferences(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val KEY_CIPHERTEXT = "device_credentials_ciphertext"
         const val KEY_IV = "device_credentials_iv"
+        const val KEY_ACTIVE_SESSION = "active_session_id"
     }
 }
