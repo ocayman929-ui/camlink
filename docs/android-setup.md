@@ -1,31 +1,33 @@
-# Android companion build
+# Android companion setup
 
-## What this milestone does
+## Current implementation
 
-- Builds a Kotlin Android application with a CameraX local preview.
-- Requests Android camera permission before any camera use.
-- Starts camera access only from the visible Start button.
-- Uses a camera foreground service and a persistent notification with a Stop action.
-- Stores copied device-pairing JSON encrypted with a key held by Android Keystore.
+- Kotlin Android companion app in the root `app/` module.
+- One-time device handoff code exchange with a short expiry.
+- Device credential storage encrypted with Android Keystore.
+- Camera requests can be accepted or declined on the camera phone.
+- CameraX frames are published over a WebRTC peer connection.
+- A camera foreground service starts only after the user taps Start and keeps a persistent notification with a Stop action.
+- WebRTC signaling is authenticated with a device-specific bearer credential.
 
-Remote WebRTC streaming and session signaling are not included in this first native milestone yet. The app must not be described as a working remote viewer until that integration is completed and tested between two physical phones.
+The native build has not yet been validated on two physical phones. Direct STUN connectivity is configured; some carrier and corporate networks will need a TURN relay before connections are reliable across all networks.
 
 ## Build
 
-The repository's GitHub Actions workflow builds a debug APK on each push and pull request. Download the artifact named `aremote-camera-debug` from the successful workflow run.
+The repository's GitHub Actions workflow builds a debug APK on each push and pull request. Download the artifact named `aremote-camera-debug` from a successful Android CI run.
 
-To build locally, open the `android/` directory in Android Studio, allow Gradle sync, then run the `app` configuration on an Android device.
+To build locally, open the repository root in Android Studio and sync the `app` module. The project targets Java 17 and Android API 36, with a minimum API of 26.
 
-## Pairing credentials
+## Pairing
 
-1. Sign in to the A-REMOTE controller and create a one-time invitation.
-2. Open the invite on the camera phone, sign in with the same account, and approve pairing.
-3. Copy the credentials from the one-time result screen.
-4. Open A-REMOTE Camera and paste the JSON into the pairing field.
-5. Save the credentials; the app encrypts the JSON with Android Keystore.
+1. Sign in to the A-REMOTE controller dashboard and create an invitation.
+2. Open the invitation on the camera phone and sign in with the same Google account.
+3. Review the account identity shown on the phone and press Approve pairing.
+4. Enter the one-time setup code in the Android app and press Finish secure pairing.
+5. The Android app exchanges the code once for a device-specific secret and stores it encrypted with Android Keystore.
 
-Never paste the device secret into a message, issue, screenshot, or source file.
+The device secret must never be copied into a message, screenshot, issue, or source file. Only the short-lived setup code is transferred during pairing.
 
-## Permission behavior
+## Camera permission and session flow
 
-Camera permission is requested when the user taps Start. On Android 13 and later, notification permission is requested as well so the foreground-service notice can appear in the notification drawer. Camera capture stays off when permission is declined.
+The camera stays off after pairing. When a viewing request arrives, accept or decline it on the camera phone. Accepting does not start capture. Press Start Camera, grant Android camera permission, and allow notification permission so the persistent foreground-service notice can be displayed. Stop is available in the app service notification.
