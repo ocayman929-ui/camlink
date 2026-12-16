@@ -12,12 +12,9 @@ import android.os.IBinder
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 /**
  * Owns the camera while the user has explicitly started a camera session.
@@ -26,7 +23,6 @@ import java.util.concurrent.Executors
  */
 class CameraSessionService : LifecycleService() {
     private val localBinder = LocalBinder()
-    private val cameraExecutor: ExecutorService by lazy { Executors.newSingleThreadExecutor() }
     private var cameraProvider: ProcessCameraProvider? = null
     private var previewUseCase: Preview? = null
     private var requestedSurfaceProvider: Preview.SurfaceProvider? = null
@@ -92,7 +88,7 @@ class CameraSessionService : LifecycleService() {
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview
                 )
-            } catch (error: Exception) {
+            } catch (_: Exception) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -146,7 +142,6 @@ class CameraSessionService : LifecycleService() {
 
     override fun onDestroy() {
         cameraProvider?.unbindAll()
-        if (::cameraExecutor.isInitialized) cameraExecutor.shutdown()
         super.onDestroy()
     }
 
