@@ -1,15 +1,15 @@
 # A-REMOTE
 
-Consent-first remote camera system for Android devices. This repository contains the native Android companion app; the A-REMOTE controller dashboard is hosted separately.
+Consent-first remote camera system for Android devices. This repository contains the Kotlin Android companion app; the A-REMOTE controller dashboard is hosted separately.
 
-## Non-negotiable privacy rules
+## Privacy rules
 
-- Pairing requires a short-lived invitation and an explicit approval tap on the camera phone.
-- The camera owner must grant Android runtime permission and tap Start for every camera session.
-- Active camera use must remain visible through Android's camera privacy indicator and a persistent foreground-service notification.
-- No stealth capture, permission bypass, silent background activation, or automatic start on login/link opening.
-- The device owner can stop a session and revoke pairing locally at any time.
+- A camera phone must be paired through a short-lived invitation and explicit local approval.
+- Every camera session requires a separate Accept and Start action on the camera phone.
+- Android camera permission, privacy indicators, and a persistent foreground-service notification remain visible.
+- No stealth capture, permission bypass, hidden persistence, or auto-start on login/link opening.
+- The device owner can stop a session locally at any time.
 
-## Native app
+## Android project
 
-Android project: `android/` (Kotlin, CameraX). See `docs/architecture.md` for the staged implementation plan.
+The Android Studio project is at the repository root. The application module is `app/`. Open the repository root in Android Studio. See `docs/android-setup.md` and `docs/architecture.md`.
