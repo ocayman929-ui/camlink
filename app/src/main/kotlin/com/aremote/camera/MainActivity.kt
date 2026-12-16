@@ -415,10 +415,15 @@ class MainActivity : Activity() {
                 this,
                 Manifest.permission.CAMERA
             ) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             val sessionId = pendingStartSessionId
             pendingStartSessionId = null
-            if (cameraGranted && sessionId != null) activateAndStartCamera(sessionId)
-            else showStatus("CAMERA PERMISSION DENIED · CAMERA REMAINS OFF", error = true)
+            if (cameraGranted && notificationsGranted && sessionId != null) {
+                activateAndStartCamera(sessionId)
+            } else {
+                showStatus("CAMERA REMAINS OFF · CAMERA AND NOTIFICATION PERMISSIONS ARE REQUIRED", error = true)
+            }
         }
     }
 
