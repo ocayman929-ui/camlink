@@ -2,7 +2,6 @@ package com.aremote.camera
 
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
@@ -21,6 +20,13 @@ data class CameraRequest(
     val expiresAt: String
 )
 
+data class CameraSignal(
+    val id: String,
+    val senderKind: String,
+    val signalType: String,
+    val payload: JSONObject
+)
+
 /**
  * Small HTTPS client for the A-REMOTE device API.
  * The device secret is sent only as a bearer token over TLS.
@@ -37,11 +43,10 @@ class DeviceApi(
     }
 
     fun exchangeHandoff(handoffCode: String): DeviceCredentials {
-        val payload = JSONObject().put("handoffCode", handoffCode)
         val response = request(
             path = "/_api/pairing/exchange",
             method = "POST",
-            body = superJsonEnvelope(payload),
+            body = superJsonEnvelope(JSONObject().put("handoffCode", handoffCode)),
             includeDeviceAuth = false
         )
         val id = response.optString("deviceId")
@@ -98,6 +103,42 @@ class DeviceApi(
             path = "/_api/device-sessions/end",
             method = "POST",
             body = superJsonEnvelope(JSONObject().put("sessionId", sessionId)),
+            includeDeviceAuth = true
+        )
+    }
+
+    fun getSignals(sessionId: String): List<CameraSignal> {
+        val response = request(
+            path = "/_api/camera-sessions/signals?sessionId=" + java.net.URLEncoder.encode(sessionId, "UTF-8"),
+            method = "GET",
+            includeDeviceAuth = true
+        )
+        val signals = response.optJSONArray("signals") ?: return emptyList()
+        return buildList {
+            for (index in 0 until signals.length()) {
+                val item = signals.optJSONObject(index) ?: continue
+                add(
+                    CameraSignal(
+                        id = item.optString("id"),
+                        senderKind = item.optString("senderKind"),
+                        signalType = item.optString("signalType"),
+                        payload = item.optJSONObject("payload") ?: JSONObject()
+                    )
+                )
+            }
+        }
+    }
+
+    fun sendSignal(sessionId: String, signalType: String, payload: JSONObject) {
+        request(
+            path = "/_api/camera-sessions/signal",
+            method = "POST",
+            body = superJsonEnvelope(
+                JSONObject()
+                    .put("sessionId", sessionId)
+                    .put("signalType", signalType)
+                    .put("payload", payload)
+            ),
             includeDeviceAuth = true
         )
     }
