@@ -100,7 +100,7 @@ class DeviceApi(
 
     fun endSession(sessionId: String) {
         request(
-            path = "/_api/device-sessions/end",
+            path = "/_api/device-sessions/finish",
             method = "POST",
             body = superJsonEnvelope(JSONObject().put("sessionId", sessionId)),
             includeDeviceAuth = true
