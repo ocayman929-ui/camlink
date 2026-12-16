@@ -15,17 +15,19 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import org.json.JSONObject
 
 /**
- * Owns the camera while the user has explicitly started a camera session.
- * It always runs as a foreground service with a persistent Stop action.
- * This first milestone displays a local preview; remote WebRTC transport is a later stage.
+ * Owns the camera only after the camera-phone owner has accepted a request and
+ * tapped Start in MainActivity. The foreground notification always exposes Stop.
  */
 class CameraSessionService : LifecycleService() {
     private val localBinder = LocalBinder()
     private var cameraProvider: ProcessCameraProvider? = null
     private var previewUseCase: Preview? = null
     private var requestedSurfaceProvider: Preview.SurfaceProvider? = null
+    private var activeSessionId: String? = null
+    @Volatile private var cameraRunning = false
 
     inner class LocalBinder : Binder() {
         fun service(): CameraSessionService = this@CameraSessionService
@@ -40,16 +42,21 @@ class CameraSessionService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP -> {
+                intent.getStringExtra(EXTRA_SESSION_ID)?.let { activeSessionId = it }
                 stopCamera()
+                endRemoteSession()
                 return START_NOT_STICKY
             }
-            ACTION_START, null -> {
+            ACTION_START -> {
+                activeSessionId = intent.getStringExtra(EXTRA_SESSION_ID)
                 startForegroundCompat()
                 bindCameraUseCases()
             }
         }
         return START_NOT_STICKY
     }
+
+    fun isCameraRunning(): Boolean = cameraRunning
 
     fun setPreviewSurfaceProvider(surfaceProvider: Preview.SurfaceProvider) {
         requestedSurfaceProvider = surfaceProvider
@@ -76,19 +83,16 @@ class CameraSessionService : LifecycleService() {
             try {
                 val provider = providerFuture.get()
                 cameraProvider = provider
-
                 val preview = Preview.Builder().build().also { useCase ->
                     requestedSurfaceProvider?.let(useCase::setSurfaceProvider)
                 }
                 previewUseCase = preview
-
                 provider.unbindAll()
-                provider.bindToLifecycle(
-                    this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview
-                )
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                cameraRunning = true
             } catch (_: Exception) {
+                cameraRunning = false
+                endRemoteSession()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -98,8 +102,28 @@ class CameraSessionService : LifecycleService() {
     private fun stopCamera() {
         cameraProvider?.unbindAll()
         previewUseCase = null
+        cameraRunning = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun endRemoteSession() {
+        val sessionId = activeSessionId ?: return
+        activeSessionId = null
+        SecurePreferences(this).saveActiveSessionId(null)
+        Thread {
+            try {
+                val raw = SecurePreferences(this).readCredentials() ?: return@Thread
+                val json = JSONObject(raw)
+                DeviceApi(
+                    json.getString("serverUrl"),
+                    json.getString("deviceId"),
+                    json.getString("deviceSecret")
+                ).endSession(sessionId)
+            } catch (_: Exception) {
+                // The backend expires abandoned sessions; never keep camera capture running locally.
+            }
+        }.start()
     }
 
     private fun createNotificationChannel() {
@@ -126,7 +150,9 @@ class CameraSessionService : LifecycleService() {
         val stopIntent = PendingIntent.getService(
             this,
             2,
-            Intent(this, CameraSessionService::class.java).setAction(ACTION_STOP),
+            Intent(this, CameraSessionService::class.java)
+                .setAction(ACTION_STOP)
+                .putExtra(EXTRA_SESSION_ID, activeSessionId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -142,12 +168,15 @@ class CameraSessionService : LifecycleService() {
 
     override fun onDestroy() {
         cameraProvider?.unbindAll()
+        cameraRunning = false
+        endRemoteSession()
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_START = "com.aremote.camera.action.START"
         const val ACTION_STOP = "com.aremote.camera.action.STOP"
+        const val EXTRA_SESSION_ID = "com.aremote.camera.extra.SESSION_ID"
         private const val CHANNEL_ID = "aremote_camera_session"
         private const val NOTIFICATION_ID = 4201
     }
